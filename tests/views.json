@@ -1,0 +1,16 @@
+{"schema_version":1,"steps":[
+  {"action":"wait","frames":36},
+  {"action":"screenshot","file":"now.png"},
+  {"action":"tap","x":230,"y":240},
+  {"action":"wait","frames":36},
+  {"action":"screenshot","file":"controls.png"},
+  {"action":"tap","x":360,"y":240},
+  {"action":"wait","frames":245},
+  {"action":"screenshot","file":"next.png"},
+  {"action":"drag","x1":380,"y1":240,"x2":90,"y2":240},
+  {"action":"wait","frames":36},
+  {"action":"screenshot","file":"spectrum.png"},
+  {"action":"drag","x1":380,"y1":240,"x2":90,"y2":240},
+  {"action":"wait","frames":36},
+  {"action":"screenshot","file":"vu.png"}
+]}

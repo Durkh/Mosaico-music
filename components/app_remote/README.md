@@ -28,7 +28,7 @@ immediately on disconnect or loss of audio availability.
 
 Call `remote_ui_start(ui, poll, send, setup)` once after opening GSP. The UI
 owns a single display and its pointer observer for the lifetime of the app.
-It polls on a 33 ms timer. Callbacks run synchronously on the render task and
+It requests a 16 ms timer for a 60 fps target. Callbacks run synchronously on the render task and
 must return promptly. Poll can call the model functions and `remote_art`
 (copies one 480×480 native RGB565 image, NULL clears). Send receives the
 displayed state and action. Setup receives release coordinates or (-1,-1)

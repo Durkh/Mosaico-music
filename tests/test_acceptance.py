@@ -1,4 +1,5 @@
 """Exercise real loopback transport and native model with simulated desktop inputs."""
+
 import asyncio
 import base64
 import ctypes
@@ -22,10 +23,25 @@ from companion.wire import decode
 def native(tmp_path):
     lib = tmp_path / "bridge.so"
     root = Path(__file__).resolve().parents[1]
-    subprocess.run(["cc", "-shared", "-fPIC", "-std=c11", "-Wall", "-Werror",
-                    "-Icomponents/app_remote/include", "tests/bridge.c",
-                    "components/app_remote/model.c", "components/app_remote/levels.c",
-                    "-lm", "-o", lib], cwd=root, check=True)
+    subprocess.run(
+        [
+            "cc",
+            "-shared",
+            "-fPIC",
+            "-std=c11",
+            "-Wall",
+            "-Werror",
+            "-Icomponents/app_remote/include",
+            "tests/bridge.c",
+            "components/app_remote/model.c",
+            "components/app_remote/levels.c",
+            "-lm",
+            "-o",
+            lib,
+        ],
+        cwd=root,
+        check=True,
+    )
     model = ctypes.CDLL(str(lib))
     model.title.restype = ctypes.c_char_p
     for name in ("start", "snapshot", "sample", "offline"):
@@ -37,7 +53,7 @@ def native(tmp_path):
 async def samples():
     while True:
         yield bytes([200]) * 33
-        await asyncio.sleep(.02)
+        await asyncio.sleep(0.02)
 
 
 async def replay(directory, model, trace):
@@ -59,9 +75,17 @@ async def replay(directory, model, trace):
     art.load = load
 
     def play(title):
-        players.update("player", ":1.2", dict(PlaybackStatus="Playing", CanControl=True,
-                       CanGoNext=True, Metadata={"xesam:title": title,
-                                                "mpris:artUrl": "file:///" + title}), 0)
+        players.update(
+            "player",
+            ":1.2",
+            dict(
+                PlaybackStatus="Playing",
+                CanControl=True,
+                CanGoNext=True,
+                Metadata={"xesam:title": title, "mpris:artUrl": "file:///" + title},
+            ),
+            0,
+        )
 
     async def dispatch(generation, action):
         trace.actions.append(action)
@@ -73,8 +97,9 @@ async def replay(directory, model, trace):
     path = directory / "control"
     pairing = Pairing(directory)
     ready = asyncio.get_running_loop().create_future()
-    task = asyncio.create_task(run(path, players, samples(), art, pairing=pairing,
-                                  host="127.0.0.1", port=0, advertise=False, ready=ready))
+    task = asyncio.create_task(
+        run(path, players, samples(), art, pairing=pairing, host="127.0.0.1", port=0, advertise=False, ready=ready)
+    )
     try:
         port = await ready
         context = ssl.create_default_context(cafile=str(directory / "cert.pem"))
@@ -85,11 +110,10 @@ async def replay(directory, model, trace):
                 udp.bind(("127.0.0.1", 0))
                 udp.setblocking(False)
                 async with connect(f"wss://127.0.0.1:{port}", ssl=context) as ws:
-                    await ws.send(json.dumps(dict(type="hello", version=1,
-                                                  udp_port=udp.getsockname()[1], **auth)))
+                    await ws.send(json.dumps(dict(type="hello", version=1, udp_port=udp.getsockname()[1], **auth)))
                     if not attempt:
                         while not pairing.pending:
-                            await asyncio.sleep(.01)
+                            await asyncio.sleep(0.01)
                         assert await control(path, "pair", lambda _: "yes")
                     welcome = json.loads(await ws.recv())
                     if not attempt:
@@ -111,8 +135,9 @@ async def replay(directory, model, trace):
 async def exercise(ws, udp, welcome, model, trace, attempt, loading):
     def apply(msg, ms):
         assert msg["type"] == "snapshot" and msg["audio_available"]
-        model.snapshot(msg["title"].encode(), msg["track"].encode(), msg["generation"],
-                       int("next" in msg["actions"]), 1, ms)
+        model.snapshot(
+            msg["title"].encode(), msg["track"].encode(), msg["generation"], int("next" in msg["actions"]), 1, ms
+        )
 
     now = attempt * 2000
     snap = json.loads(await ws.recv())
@@ -128,8 +153,9 @@ async def exercise(ws, udp, welcome, model, trace, attempt, loading):
         assert model.gesture(360, 120, 110) == 0
         assert model.gesture(240, 240, 160) == 0
         action = {4: "next"}[model.gesture(360, 360, 210)]
-        await ws.send(json.dumps(dict(type="command", id=1, generation=snap["generation"],
-                                      track=snap["track"], action=action)))
+        await ws.send(
+            json.dumps(dict(type="command", id=1, generation=snap["generation"], track=snap["track"], action=action))
+        )
         # Drop subsequent datagrams and advance the native clock through release.
         assert model.meter(1300) < 1
     acknowledged = bool(attempt)
@@ -143,8 +169,10 @@ async def exercise(ws, udp, welcome, model, trace, attempt, loading):
             trace.stale_frames += model.title() != b"B"
         else:
             assert msg["type"] == "art"
-            valid = (model.matches(msg["generation"], msg["track"].encode())
-                     and base64.b64decode(msg["data"]) == model.title() == b"B")
+            valid = (
+                model.matches(msg["generation"], msg["track"].encode())
+                and base64.b64decode(msg["data"]) == model.title() == b"B"
+            )
             trace.stale_frames += not valid
             if valid:
                 assert acknowledged

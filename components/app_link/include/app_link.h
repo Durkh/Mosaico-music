@@ -25,5 +25,7 @@ void link_release(link_event_t *event);
 bool link_send(const remote_t *remote, action_t action);
 bool link_approve(const char *fingerprint);
 void link_forget(void);
+// Only when startup failed. Clears the local token without a network task.
+esp_err_t link_forget_offline(void);
 // Empty string restores discovery.
 void link_address(const char *ip);

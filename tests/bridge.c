@@ -36,8 +36,12 @@ int matches(int generation, const char *track)
 
 int gesture(int from, int to, int ms)
 {
-    assert(remote_touch(&model, (touch_t){TOUCH_DOWN, from, 240, ms}) == ACTION_NONE);
-    return remote_touch(&model, (touch_t){TOUCH_UP, to, 240, ms + 30});
+    assert(remote_touch(&model, (touch_t) {
+        TOUCH_DOWN, from, 240, ms
+    }) == ACTION_NONE);
+    return remote_touch(&model, (touch_t) {
+        TOUCH_UP, to, 240, ms + 30
+    });
 }
 
 void sample(const uint8_t *data, int ms)

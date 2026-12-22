@@ -17,7 +17,7 @@ def test_fixture():
     vector = json.loads((Path(__file__).parent / "fixtures/v1.json").read_text())
     args = (vector["session"], vector["seq"], vector["ms"], bytes(vector["levels"]))
     packet = bytes.fromhex(vector["packet_hex"])
-    assert encode(bytes.fromhex(vector["key_hex"]), *args) == packet
+    assert encode(bytes(vector["test_key_bytes"]), *args) == packet
     assert decode(KEY, packet) == args
 
 

@@ -30,15 +30,25 @@ void views_stop(void)
     free(v.paper);
     memset(&v, 0, sizeof v);
 }
-void views_frame(pixel *pixels) { v.frame = pixels; }
+void views_frame(pixel *pixels)
+{
+    v.frame = pixels;
+}
 void remote_art(const pixel *pixels)
 {
     v.has_art = pixels != NULL;
-    if (pixels)
+    if (pixels) {
         memcpy(v.art, pixels, AREA * sizeof(pixel));
+    }
 }
-bool views_modal(void) { return v.modal; }
-unsigned views_revision(void) { return v.revision; }
+bool views_modal(void)
+{
+    return v.modal;
+}
+unsigned views_revision(void)
+{
+    return v.revision;
+}
 void remote_setup(const char *a, const char *b, const char *c, bool keypad)
 {
     const char *lines[] = {a, b, c};
@@ -47,16 +57,24 @@ void remote_setup(const char *a, const char *b, const char *c, bool keypad)
     v.keypad = keypad;
     for (int i = 0; i < 3; i++) {
         const char *s = lines[i] ? lines[i] : "";
-        if (strcmp(s, v.lines[i]))
+        if (strcmp(s, v.lines[i])) {
             changed = true;
+        }
         snprintf(v.lines[i], sizeof v.lines[i], "%s", s);
     }
-    if (changed)
+    if (changed) {
         v.revision++;
+    }
 }
 
-static pixel pack(rgb c) { return ((c >> 8) & 0xf800) | ((c >> 5) & 2016) | ((c >> 3) & 31); }
-static rgb unpack(pixel p) { return ((p & 0xf800) << 8) | ((p & 2016) << 5) | ((p & 31) << 3); }
+static pixel pack(rgb c)
+{
+    return ((c >> 8) & 0xf800) | ((c >> 5) & 2016) | ((c >> 3) & 31);
+}
+static rgb unpack(pixel p)
+{
+    return ((p & 0xf800) << 8) | ((p & 2016) << 5) | ((p & 31) << 3);
+}
 static rgb mix(rgb a, rgb b, unsigned f)
 {
     unsigned mask = 0xff00ff;
@@ -65,16 +83,18 @@ static rgb mix(rgb a, rgb b, unsigned f)
 }
 static void dot(int x, int y, rgb c, int alpha)
 {
-    if ((unsigned)x >= W || (unsigned)y >= W || !alpha)
+    if ((unsigned)x >= W || (unsigned)y >= W || !alpha) {
         return;
+    }
     pixel *p = v.frame + y * W + x;
     *p = pack(alpha >= 256 ? c : mix(unpack(*p), c, alpha));
 }
 static void rect(int x, int y, int w, int h, rgb c)
 {
     for (int j = y; j < y + h; j++)
-        for (int i = x; i < x + w; i++)
+        for (int i = x; i < x + w; i++) {
             dot(i, j, c, 256);
+        }
 }
 
 // Packed atlas records are little endian, independent of host alignment.
@@ -89,28 +109,33 @@ static const unsigned char *glyph(unsigned cp, bool serif)
     while (lo < hi) {
         unsigned m = (lo + hi) / 2;
         const unsigned char *p = atlas + 4 + 14 * m;
-        if (word(p) == key)
+        if (word(p) == key) {
             return p;
-        if (word(p) < key)
+        }
+        if (word(p) < key) {
             lo = m + 1;
-        else
+        } else {
             hi = m;
+        }
     }
     return atlas + 4 + 14 * (word(atlas) - 1);
 }
 
 static unsigned decode(const char **s)
 {
-    unsigned c = (unsigned char)*(*s)++;
-    if (c < 128)
+    unsigned c = (unsigned char) * (*s)++;
+    if (c < 128) {
         return c;
-    if (c < 192 || c > 244)
+    }
+    if (c < 192 || c > 244) {
         return 0xfffd;
+    }
     int n = c < 224 ? 1 : c < 240 ? 2 : 3;
     c &= 63 >> n;
     while (n--) {
-        if ((**s & 192) != 128)
+        if ((**s & 192) != 128) {
             return 0xfffd;
+        }
         c = (c << 6) | (*(*s)++ & 63);
     }
     return c;
@@ -120,12 +145,14 @@ static unsigned decode(const char **s)
 static unsigned cluster(const char **s, bool serif)
 {
     unsigned cp = decode(s);
-    if (!serif || cp != 'f')
+    if (!serif || cp != 'f') {
         return cp;
+    }
     const char *p = *s;
     bool pair = *p == 'f';
-    if (pair)
+    if (pair) {
         p++;
+    }
     if (*p == 'i' || *p == 'l') {
         *s = p + 1;
         return (pair ? 0xfb03 : 0xfb01) + (*p == 'l');
@@ -144,22 +171,27 @@ static int run(const char *s, int x, int y, int size, rgb color, bool serif, int
         int gx = x + (pen + 128) / 256 + (int8_t)g[8] * size / scale;
         int gy = y + (int8_t)g[9] * size / scale;
         pen += g[12] * size * 64 / scale;
-        if (right <= left || gx + w * size / scale < left)
+        if (right <= left || gx + w * size / scale < left) {
             continue;
-        if (gx >= right)
+        }
+        if (gx >= right) {
             break;
+        }
         const unsigned char *mask = atlas + 4 + 14 * word(atlas) + word(g + 4);
         for (int j = 0; j * scale < h * size; j++)
             for (int i = 0; i * scale < w * size; i++) {
                 int px = gx + i;
-                if (px < left || px >= right)
+                if (px < left || px >= right) {
                     continue;
+                }
                 int k = (j * scale / size) * w + i * scale / size;
                 int alpha = ((mask[k / 2] >> ((k & 1) ? 0 : 4)) & 15) * 17;
-                if (fade && px - left < 12)
+                if (fade && px - left < 12) {
                     alpha = alpha * (px - left) / 12;
-                if (fade && right - px < 12)
+                }
+                if (fade && right - px < 12) {
                     alpha = alpha * (right - px) / 12;
+                }
                 dot(px, gy + j, color, alpha);
             }
     }
@@ -172,8 +204,9 @@ static int measure(const char *s, int size, bool serif)
 static layout_t layout(const char *s, int max, int min, int width, bool serif, uint64_t elapsed)
 {
     layout_t l = {.width = width, .font_px = max};
-    while ((l.length = measure(s, l.font_px, serif)) > width && l.font_px > min)
+    while ((l.length = measure(s, l.font_px, serif)) > width && l.font_px > min) {
         l.font_px--;
+    }
     int d = l.length - width;
     if (d > 0) {
         l.scroll = true;
@@ -181,11 +214,13 @@ static layout_t layout(const char *s, int max, int min, int width, bool serif, u
         int half = travel + HOLD;
         int t = elapsed % (half * 2);
         int movement = t % half - HOLD;
-        if (movement < 0)
+        if (movement < 0) {
             movement = 0;
+        }
         l.offset = movement * SPEED / 1000;
-        if (t >= half)
+        if (t >= half) {
             l.offset = d - l.offset;
+        }
     }
     return l;
 }
@@ -196,8 +231,9 @@ layout_t dial_layout(const char *s, uint64_t elapsed)
 static void label(const char *s, int x, int y, int size, int width, rgb c, bool center)
 {
     layout_t l = layout(s, size, 13, width, false, 0);
-    if (center)
+    if (center) {
         x -= l.length / 2;
+    }
     run(s, x, y, l.font_px, c, false, x, x + width, false);
 }
 static void line(const char *s, int y, int size, rgb color, bool serif, uint64_t ms)
@@ -212,14 +248,16 @@ static void stamp(int x, int y, int radius, rgb c, int alpha)
 {
     for (int j = -radius; j <= radius; j++)
         for (int i = -radius; i <= radius; i++)
-            if (i * i + j * j <= radius * radius)
+            if (i * i + j * j <= radius * radius) {
                 dot(x + i, y + j, c, alpha);
+            }
 }
 
 static void timecode(int64_t ms, bool right)
 {
-    if (ms < 0)
+    if (ms < 0) {
         return;
+    }
     char text[32];
     snprintf(text, sizeof text, "%lld:%02d", (long long)(ms / 60000), (int)(ms / 1000 % 60));
     label(text, right ? 442 - measure(text, 19, false) : 38, 446, 19, 200, WHITE, false);
@@ -227,15 +265,17 @@ static void timecode(int64_t ms, bool right)
 
 static void now_playing(remote_t *r, uint64_t elapsed)
 {
-    if (v.has_art)
+    if (v.has_art) {
         memcpy(v.frame, v.art, AREA * 2);
-    else
-        for (int y = 0; y < W; y++)
+    } else
+        for (int y = 0; y < W; y++) {
             rect(0, y, W, 1, mix(0x483866, 0x181226, y / 2));
+        }
     for (int y = 210; y < W; y++) {
         int alpha = y < 315 ? (y - 210) * 2 : 210 + (y - 315) / 4;
-        for (int x = 0; x < W; x++)
+        for (int x = 0; x < W; x++) {
             dot(x, y, 0x090815, alpha);
+        }
     }
     line(r->state.title, 337, 46, WHITE, false, elapsed);
     line(r->state.artist, 375, 25, 0xffd2c0, false, elapsed);
@@ -276,10 +316,12 @@ static void spoke(int y, float angle, int a, int b, int thickness, rgb c, int of
 
 static bool inside(int x, int y, int radius)
 {
-    if (x < 0)
+    if (x < 0) {
         x = 0;
-    if (y < 0)
+    }
+    if (y < 0) {
         y = 0;
+    }
     return x * x + y * y <= radius * radius;
 }
 
@@ -292,22 +334,27 @@ static void paper(rgb light)
     for (int y = 15; y < 237; y++)
         for (int x = 14; x < 466; x++) {
             int dx = abs(x - 240), dy = abs(y - 126);
-            if (!inside(dx - 205, dy - 90, 21))
+            if (!inside(dx - 205, dy - 90, 21)) {
                 continue;
+            }
             rgb c = y < 134 ? mix(0xc5b288, 0x292219, (y - 15) * 2)
-                            : mix(0x292219, 0x887a60, (y - 134) * 2);
-            if (inside(dx - 205, dy - 90, 18))
+                    : mix(0x292219, 0x887a60, (y - 134) * 2);
+            if (inside(dx - 205, dy - 90, 18)) {
                 c = 0x090710;
+            }
             if (inside(dx - 203, dy - 88, 15)) {
                 int radius = sqrtf(dx * dx + dy * dy);
                 c = mix(0xffebc3, 0xb28c5c, radius * radius / 246);
                 int dist = sqrtf((y - 14) * (y - 14) + dx * dx * .154f);
-                if (dist < 135)
+                if (dist < 135) {
                     c = mix(c, light, (135 - dist) * 256 / 135);
-                if (dx < 149 && y < 31)
+                }
+                if (dx < 149 && y < 31) {
                     c = light;
-                if (y < 82 + x / 5)
+                }
+                if (y < 82 + x / 5) {
                     c = mix(c, WHITE, 12);
+                }
             }
             dot(x, y, c, 256);
         }
@@ -315,8 +362,9 @@ static void paper(rgb light)
         float a = (j - 20) * .047f;
         rgb ink = j >= 30 ? 0xaa2919 : 0x271d16;
         spoke(222, a, j % 5 ? 168 : 158, 178, 1, ink, 0);
-        if (!(j % 5))
+        if (!(j % 5)) {
             label(marks[j / 5], 240 + 137 * sinf(a), 228 - 137 * cosf(a), 16, 40, ink, true);
+        }
     }
     memcpy(v.paper + 246 * W, v.paper + 15 * W, 222 * W * 2);
     label("L", 47, 61, 21, 40, 0x443223, false);
@@ -335,8 +383,9 @@ static void meters(remote_t *r, uint64_t elapsed, uint64_t ms)
     }
     int t = ms - v.transition < 320 ? (ms - v.transition) * 256 / 320 : 256;
     rgb light = mix(v.from, target, t);
-    if (light != v.light)
+    if (light != v.light) {
         paper(light);
+    }
     memcpy(v.frame, v.paper, AREA * 2);
     for (int k = 0; k < 2; k++) {
         int y = 222 + 231 * k;
@@ -348,7 +397,7 @@ static void meters(remote_t *r, uint64_t elapsed, uint64_t ms)
             for (int i = -31; i <= 31; i++) {
                 if (inside(abs(i) - 9, -j, 23)) {
                     rgb c = inside(abs(i) - 7, -j, 19) ? 0x261e18
-                                                       : mix(0xcaba90, 0x655843, (j + 23) * 8);
+                            : mix(0xcaba90, 0x655843, (j + 23) * 8);
                     dot(240 + i, y + j, c, 256);
                 }
             }
@@ -357,8 +406,9 @@ static void meters(remote_t *r, uint64_t elapsed, uint64_t ms)
 
 static void controls(remote_t *r, int alpha)
 {
-    for (int i = 0; i < AREA; i++)
+    for (int i = 0; i < AREA; i++) {
         v.frame[i] = pack(mix(unpack(v.frame[i]), 0x050310, alpha / 2));
+    }
     for (int i = 0; i < 3; i++) {
         int x = 120 + i * 120;
         stamp(x, 240, 48, WHITE, alpha / 3);
@@ -373,12 +423,14 @@ static void controls(remote_t *r, int alpha)
         } else {
             int sign = i == 0 ? -1 : 1;
             for (int j = -15; j <= 15; j++)
-                for (int k = -10; k < 15 - abs(j) * 5 / 3; k++)
+                for (int k = -10; k < 15 - abs(j) * 5 / 3; k++) {
                     dot(x + sign * k, 240 + j, WHITE, ink);
+                }
             if (i != 1)
                 for (int j = -15; j <= 15; j++)
-                    for (int k = 12; k < 17; k++)
+                    for (int k = 12; k < 17; k++) {
                         dot(x + sign * k, 240 + j, WHITE, ink);
+                    }
         }
     }
 }
@@ -386,8 +438,9 @@ static void controls(remote_t *r, int alpha)
 static void settings(void)
 {
     rect(0, 0, W, W, 0x11111c);
-    if (!v.keypad)
+    if (!v.keypad) {
         label("MUSIC REMOTE", 240, 92, 17, 390, 0xbc92ff, true);
+    }
     label(v.lines[0], 240, v.keypad ? 60 : 198, 29, 420, WHITE, true);
     label(v.lines[1], 240, v.keypad ? 105 : 246, 23, 420, 0xd0cbdd, true);
     if (v.keypad)
@@ -402,8 +455,9 @@ static void settings(void)
     char *right = strstr(actions, "  ");
     if (right) {
         *right++ = 0;
-        while (*right == ' ')
+        while (*right == ' ') {
             right++;
+        }
     }
     rect(35, 394, 183, 62, 0x29283a);
     rect(262, 394, 183, 62, 0x693cc7);
@@ -437,14 +491,20 @@ void remote_render(remote_t *r, uint64_t ms)
     if (!r->connected) {
         rect(135, 20, 210, 36, 0x191327);
         label("Reconnecting…", 240, 45, 18, 200, WHITE, true);
+    } else if (!r->state.audio_available) {
+        rect(134, 218, 212, 44, 0x191327);
+        label("Audio unavailable", 240, 246, 18, 200, WHITE, true);
     }
     int step = ms - v.last > 160 ? 256 : (ms - v.last) * 256 / 160;
     v.last = ms;
     v.opacity += r->overlay ? step : -step;
-    if (v.opacity < 0)
+    if (v.opacity < 0) {
         v.opacity = 0;
-    if (v.opacity > 256)
+    }
+    if (v.opacity > 256) {
         v.opacity = 256;
-    if (v.opacity)
+    }
+    if (v.opacity) {
         controls(r, v.opacity);
+    }
 }
