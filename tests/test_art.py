@@ -61,8 +61,9 @@ async def test_superseded(monkeypatch):
     assert not await pending and current.jpeg == b"new"
 
 
-@pytest.mark.parametrize("url", ["", "file://remote/etc/passwd", "http://127.0.0.1",
-                                 "https://[::1]", "http://169.254.169.254"])
+@pytest.mark.parametrize(
+    "url", ["", "file://remote/etc/passwd", "http://127.0.0.1", "https://[::1]", "http://169.254.169.254"]
+)
 def test_unsafe(monkeypatch, url):
     monkeypatch.setattr(socket, "create_connection", lambda *a, **kw: pytest.fail("connected"))
     assert art._convert(url) == (b"", "#8800ff")

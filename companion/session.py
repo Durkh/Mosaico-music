@@ -1,4 +1,5 @@
 """One desktop event loop owns local approvals and the active remote."""
+
 import asyncio
 import base64
 import json
@@ -42,13 +43,22 @@ def _identity(directory):
         private = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Music Remote")])
         now = datetime.now(timezone.utc)
-        signed = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
-                  .public_key(private.public_key()).serial_number(x509.random_serial_number())
-                  .not_valid_before(now - timedelta(days=1))
-                  .not_valid_after(now + timedelta(days=3650)).sign(private, hashes.SHA256()))
-        _store(key, private.private_bytes(serialization.Encoding.PEM,
-                                         serialization.PrivateFormat.PKCS8,
-                                         serialization.NoEncryption()))
+        signed = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(private.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=3650))
+            .sign(private, hashes.SHA256())
+        )
+        _store(
+            key,
+            private.private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+            ),
+        )
         _store(cert, signed.public_bytes(serialization.Encoding.PEM))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
@@ -97,8 +107,9 @@ class Pairing:
         self._decision = asyncio.get_running_loop().create_future()
         closed = asyncio.create_task(ws.wait_closed())
         try:
-            done, _ = await asyncio.wait([closed, self._decision], timeout=PAIR_TIMEOUT,
-                                         return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait(
+                [closed, self._decision], timeout=PAIR_TIMEOUT, return_when=asyncio.FIRST_COMPLETED
+            )
             if epoch != self._epoch or closed in done or self._decision not in done or not self._decision.result():
                 raise ValueError
             token = secrets.token_hex(32)
@@ -142,9 +153,13 @@ async def _commands(ws, pairing, players, idle):
         snap = players.snapshot(_now())
         ok = False
         idle.clear()
-        if (ident > last and type(msg.get("generation")) is int
-                and msg["generation"] == snap["generation"] and msg.get("track") == snap["track"]
-                and msg.get("action") in snap["actions"]):
+        if (
+            ident > last
+            and type(msg.get("generation")) is int
+            and msg["generation"] == snap["generation"]
+            and msg.get("track") == snap["track"]
+            and msg.get("action") in snap["actions"]
+        ):
             ok = await players.dispatch(snap["generation"], msg["action"])
         last = max(last, ident)
         await _send(ws, type="ack", id=ident, ok=bool(ok))
@@ -192,14 +207,20 @@ async def _updates(ws, players, art, latest, idle):
                 previous = snap
                 last_sent = now
             if ready and offset < len(art.jpeg) <= MAX_IMAGE and idle.is_set():
-                chunk = art.jpeg[offset:offset + CHUNK]
-                await _send(ws, type="art", generation=current[0], track=current[1],
-                            total=len(art.jpeg), offset=offset,
-                            data=base64.b64encode(chunk).decode())
+                chunk = art.jpeg[offset : offset + CHUNK]
+                await _send(
+                    ws,
+                    type="art",
+                    generation=current[0],
+                    track=current[1],
+                    total=len(art.jpeg),
+                    offset=offset,
+                    data=base64.b64encode(chunk).decode(),
+                )
                 offset += len(chunk)
-                await asyncio.sleep(.01)
+                await asyncio.sleep(0.01)
             else:
-                await asyncio.sleep(.1)
+                await asyncio.sleep(0.1)
     finally:
         if loading:
             loading.cancel()
@@ -258,9 +279,14 @@ async def serve(players, frames, art, *, pairing, host, port=8765, advertise=Tru
             # The board compares the displayed fingerprint before sending hello.
             hello = _parse(await asyncio.wait_for(ws.recv(), PAIR_TIMEOUT))
             udp_port = hello.get("udp_port")
-            if (hello.get("type") != "hello" or type(hello.get("version")) is not int
-                    or hello["version"] != VERSION or type(udp_port) is not int
-                    or not 1 <= udp_port <= 65535 or "udp_host" in hello):
+            if (
+                hello.get("type") != "hello"
+                or type(hello.get("version")) is not int
+                or hello["version"] != VERSION
+                or type(udp_port) is not int
+                or not 1 <= udp_port <= 65535
+                or "udp_host" in hello
+            ):
                 raise ValueError
             issued = await pairing.authenticate(ws, hello)
             epoch = pairing._epoch
@@ -277,9 +303,11 @@ async def serve(players, frames, art, *, pairing, host, port=8765, advertise=Tru
                 await _send(ws, type="welcome", session=str(session), key_hex=key.hex(), **issued)
                 idle = asyncio.Event()
                 idle.set()
-                await _race(_commands(ws, pairing, players, idle),
-                            _updates(ws, players, art, latest, idle),
-                            _audio(host, (ws.remote_address[0], udp_port), latest, session, key))
+                await _race(
+                    _commands(ws, pairing, players, idle),
+                    _updates(ws, players, art, latest, idle),
+                    _audio(host, (ws.remote_address[0], udp_port), latest, session, key),
+                )
             finally:
                 lock.release()
         except (ValueError, asyncio.TimeoutError, RecursionError):
@@ -290,8 +318,9 @@ async def serve(players, frames, art, *, pairing, host, port=8765, advertise=Tru
             if pairing.active is ws:
                 pairing.active = None
 
-    async with listen(handle, host, port, ssl=pairing.context, compression=None,
-                      max_size=2048, close_timeout=2, origins=[None]) as server:
+    async with listen(
+        handle, host, port, ssl=pairing.context, compression=None, max_size=2048, close_timeout=2, origins=[None]
+    ) as server:
         bound = server.sockets[0].getsockname()[1]
         async with announce(host, bound) if advertise else nullcontext():
             if ready:

@@ -1,4 +1,5 @@
 """Artwork for host-selected MPRIS metadata. Never pass device input as a URL."""
+
 import asyncio
 import io
 import ipaddress
@@ -106,8 +107,7 @@ def _fetch(url):
         try:
             conn.sock = socket.create_connection((address, port), timeout=_remaining(deadline))
             if secure:
-                conn.sock = ssl.create_default_context().wrap_socket(
-                    conn.sock, server_hostname=parts.hostname)
+                conn.sock = ssl.create_default_context().wrap_socket(conn.sock, server_hostname=parts.hostname)
             target = parts.path or "/"
             if parts.query:
                 target += "?" + parts.query
@@ -148,8 +148,13 @@ async def load_mpris(url: str) -> tuple[bytes, str]:
     deadline = time.monotonic() + TIMEOUT
     try:
         worker = await asyncio.create_subprocess_exec(
-            sys.executable, "-I", __file__, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            sys.executable,
+            "-I",
+            __file__,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
         try:
             remaining = _remaining(deadline)
             output, _ = await asyncio.wait_for(worker.communicate(url.encode()), remaining)
@@ -168,6 +173,7 @@ async def load_mpris(url: str) -> tuple[bytes, str]:
 @dataclass
 class Art:
     """Owned by one event loop. Each load supersedes all earlier requests."""
+
     track: str = ""
     jpeg: bytes = b""
     rgb: str = VIOLET

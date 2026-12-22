@@ -1,4 +1,5 @@
 """Desktop service and local pairing console."""
+
 import argparse
 import asyncio
 import fcntl
@@ -69,8 +70,7 @@ async def _watch(players):
 
 
 async def run(path, players, frames, art, *, pairing, **options):
-    server = await asyncio.start_unix_server(
-        lambda r, w: _handle(pairing, r, w), path, limit=64)
+    server = await asyncio.start_unix_server(lambda r, w: _handle(pairing, r, w), path, limit=64)
     async with server:
         watch = asyncio.create_task(_watch(players))
         try:
