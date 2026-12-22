@@ -28,11 +28,11 @@ async def load(track, url):
 
 
 @asynccontextmanager
-async def server(path):
+async def server(path, source=frames):
     pairing = Pairing(path)
     ready = asyncio.get_running_loop().create_future()
-    art = SimpleNamespace(load=load, jpeg=bytes(9000), rgb="#123456")
-    task = asyncio.create_task(serve(Players(), frames(), art, pairing=pairing,
+    art = SimpleNamespace(load=load, jpeg=bytes(9000), rgb="#8800ff")
+    task = asyncio.create_task(serve(Players(), source(), art, pairing=pairing,
                                     host=HOST, port=0, advertise=False, ready=ready))
     try:
         port = await asyncio.wait_for(ready, 3)
@@ -115,3 +115,54 @@ async def test_ack_during_art(tmp_path):
                 messages.append(await receive(ws))
             assert dict(type="ack", id=1, ok=False) in messages[:-1]
             assert [m["offset"] for m in messages if m["type"] == "art"] == [0, 8192]
+
+
+async def test_audio_stall_and_recovery(tmp_path):
+    samples = asyncio.Queue()
+
+    async def source():
+        while True:
+            yield await samples.get()
+
+    async def availability(ws):
+        while True:
+            msg = await receive(ws)
+            if msg["type"] == "snapshot":
+                return msg["audio_available"]
+
+    async with server(tmp_path, source) as (pairing, client, udp):
+        async with client as ws:
+            await pair(ws, pairing, udp)
+            assert not await availability(ws)
+            await samples.put(bytes(33))
+            assert await availability(ws)
+            assert not await availability(ws)
+            await samples.put(bytes(33))
+            assert await availability(ws)
+
+
+async def test_pending_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr("companion.session.PAIR_TIMEOUT", .2)
+    async with server(tmp_path) as (pairing, client, udp):
+        async with client as ws:
+            await hello(ws, udp, pin=pairing.fingerprint)
+            for _ in range(20):
+                if pairing.pending:
+                    break
+                await asyncio.sleep(.005)
+            assert pairing.pending == HOST
+            with pytest.raises(ConnectionClosed):
+                await receive(ws)
+            assert not await pairing.approve()
+            assert not (tmp_path / "token").exists()
+
+
+async def test_snapshot_timing():
+    from companion.session import _snapshot_due
+    old = dict(status="playing", position_ms=300, duration_ms=10000)
+    assert not _snapshot_due(old, dict(old, position_ms=550), 250)
+    assert not _snapshot_due(old, dict(old, position_ms=800), 250)
+    assert _snapshot_due(old, dict(old, position_ms=801), 250)
+    assert _snapshot_due(old, dict(old, position_ms=5300), 5000)
+    assert _snapshot_due(old, dict(old, status="paused"), 10)
+    assert _snapshot_due(old, dict(old, position_ms=None), 10)
