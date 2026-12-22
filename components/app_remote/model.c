@@ -1,4 +1,5 @@
 #include "app_remote.h"
+#include "levels.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@ void remote_init(remote_t *r)
 
 void remote_tick(remote_t *r, uint64_t ms)
 {
+    advance_levels(r, ms);
     if (r->overlay && ms >= r->activity_ms && ms - r->activity_ms >= OVERLAY_MS) {
         r->overlay = false;
         r->tracking = false;
@@ -33,6 +35,10 @@ void remote_snapshot(remote_t *r, const remote_snapshot_t *s, uint64_t ms)
     if (r->state.generation != s->generation || strcmp(r->state.track, s->track)) {
         r->tracking = false;
     }
+    if (!s->audio_available) {
+        advance_levels(r, ms);
+        memset(r->targets, 0, sizeof(r->targets));
+    }
     r->state = *s;
     r->snapshot_ms = ms;
     r->connected = true;
@@ -45,6 +51,7 @@ void remote_disconnect(remote_t *r, uint64_t ms)
 {
     remote_tick(r, ms);
     r->connected = false;
+    memset(r->targets, 0, sizeof(r->targets));
     r->tracking = false;
 }
 
