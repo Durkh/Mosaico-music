@@ -65,6 +65,14 @@ class _Session:
     track: int
     position: int | None
     sampled: int
+    duration: int | None = None
+
+    def position_at(self, now_ms):
+        position = self.position
+        if position is not None and self.status == "playing":
+            position += int(max(0, now_ms - self.sampled) * self.props.get("Rate", 1))
+            return max(0, min(position, self.duration) if self.duration is not None else position)
+        return position
 
     @property
     def status(self):
@@ -126,11 +134,22 @@ class Players:
         self._revision += 1
         old = self._sessions.get(name)
         item = _Session(owner, props, self._revision, self._revision, _ms(props.get("Position")), now_ms)
+        item.duration = _ms(item.metadata.get("mpris:length")) or None
         if old and old.owner == owner:
             if item.status != "playing" or old.status == "playing":
                 item.started = old.started
             if item.identity == old.identity:
                 item.track = old.track
+                # Firefox can poll as Position=0 without a length throughout playback.
+                # A Seeked signal, including a real rewind to zero, updates the anchor directly.
+                if item.status != "stopped" and old.status != "stopped":
+                    zero_placeholder = item.position == 0 and (item.duration is None or old.props.get("Position") == 0)
+                    if item.position is None or zero_placeholder:
+                        previous = old.position_at(now_ms)
+                        if previous is not None:
+                            item.position = previous
+                    if item.duration is None:
+                        item.duration = old.duration
         self._sessions[name] = item
         self._select()
 
@@ -165,11 +184,6 @@ class Players:
         if item:
             meta = item.metadata
             player = item.props.get("Identity") or self._selection[0].removeprefix(ROOT + ".")
-            position = item.position
-            duration = _ms(meta.get("mpris:length"))
-            if position is not None and item.status == "playing":
-                position += int(max(0, now_ms - item.sampled) * item.props.get("Rate", 1))
-                position = max(0, min(position, duration) if duration is not None else position)
             result.update(
                 player=_display_text(player),
                 track=str(item.track),
@@ -178,8 +192,8 @@ class Players:
                 album=_display_text(meta.get("xesam:album")),
                 artist=_artists(meta.get("xesam:artist")),
                 actions=list(item.methods()),
-                position_ms=position,
-                duration_ms=duration,
+                position_ms=item.position_at(now_ms),
+                duration_ms=item.duration,
             )
         return result
 
