@@ -56,3 +56,21 @@ async def test_loopback(tmp_path, music, audio):
         with pytest.raises(asyncio.CancelledError):
             await task
     assert not path.exists()
+
+
+@pytest.mark.asyncio
+async def test_watch_retries_subscription(monkeypatch):
+    from companion import __main__ as service
+
+    attempts = []
+
+    async def watch():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("MPRIS subscription failed")
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(service, "RETRY_SECONDS", 0)
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(service._watch(SimpleNamespace(watch=watch)), 1)
+    assert len(attempts) == 2
