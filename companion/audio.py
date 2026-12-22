@@ -69,14 +69,10 @@ def _command(name: str) -> list[str]:
 
 async def _frames(reader: asyncio.StreamReader) -> AsyncIterator[bytes]:
     window = np.zeros((_SIZE, 2), dtype=np.float32)
-    loop = asyncio.get_running_loop()
-    deadline = loop.time()
     while True:
         chunk = await asyncio.wait_for(reader.readexactly(_HOP * 8), 2)
         window[:-_HOP] = window[_HOP:]
         window[-_HOP:] = np.frombuffer(chunk, np.float32).reshape(-1, 2)
-        await asyncio.sleep(max(0, deadline - loop.time()))
-        deadline = max(deadline + _HOP / _RATE, loop.time())
         yield analyze(window)
 
 
@@ -93,7 +89,7 @@ async def _capture(name: str) -> AsyncIterator[bytes]:
                 yield levels
 
 
-async def monitor() -> AsyncIterator[bytes]:
+async def _routes() -> AsyncIterator[bytes]:
     """Yield level packets or empty bytes on loss. Close the iterator on shutdown."""
     while True:
         try:
@@ -107,3 +103,46 @@ async def monitor() -> AsyncIterator[bytes]:
             pass
         yield b""
         await asyncio.sleep(_RETRY)
+
+
+async def _paced(source: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    """Drain capture continuously, keeping just the newest measurement."""
+    ready = asyncio.Event()
+    latest = None
+
+    async def pump():
+        nonlocal latest
+        try:
+            async with aclosing(source):
+                async for levels in source:
+                    latest = levels
+                    ready.set()
+        finally:
+            ready.set()
+
+    loop = asyncio.get_running_loop()
+    task = asyncio.create_task(pump())
+    deadline = loop.time()
+    try:
+        while True:
+            await ready.wait()
+            while loop.time() < deadline:
+                await asyncio.sleep(deadline - loop.time())
+            if latest is not None:
+                levels, latest = latest, None
+                ready.clear()
+                deadline = loop.time() + _HOP / _RATE
+                yield levels
+            if task.done() and latest is None:
+                await task
+                return
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def monitor() -> AsyncIterator[bytes]:
+    """Yield at most 60 measurements per second or empty bytes on sink loss."""
+    async with aclosing(_paced(_routes())) as stream:
+        async for levels in stream:
+            yield levels
