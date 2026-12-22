@@ -12,6 +12,8 @@ from .audio import monitor
 from .players import Players
 from .session import Pairing, serve
 
+RETRY_SECONDS = 5
+
 
 async def _handle(pairing, reader, writer):
     try:
@@ -61,9 +63,9 @@ async def _watch(players):
     while True:
         try:
             await players.watch()
-        except (OSError, EOFError) as error:
+        except (OSError, EOFError, RuntimeError) as error:
             print(f"MPRIS unavailable ({error})", file=sys.stderr)
-        await asyncio.sleep(5)
+        await asyncio.sleep(RETRY_SECONDS)
 
 
 async def run(path, players, frames, art, *, pairing, **options):
