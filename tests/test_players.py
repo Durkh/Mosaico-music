@@ -123,6 +123,28 @@ async def _exercise():
         await endpoint.request_name(name)
         await expect("player", "Example")
         assert players.snapshot(0)["generation"] != generation
+        props["PlaybackStatus"] = Variant("s", "Playing")
+        await expect("status", "playing")
+
+        other = await MessageBus().connect()
+
+        def second_player(msg):
+            if msg.member == "Get":
+                return Message.new_method_return(msg, "v", [Variant("s", "Other")])
+            return handle(msg)
+
+        other.add_message_handler(second_player)
+        try:
+            await other.request_name(name + "2")
+            await expect("player", "Other")
+            # GetAll always sees Playing, even between these two signals.
+            for status in ("Paused", "Playing"):
+                await endpoint.send(Message.new_signal(
+                    module.PATH, module.PROPERTIES, "PropertiesChanged", "sa{sv}as",
+                    [module.PLAYER, {"PlaybackStatus": Variant("s", status)}, []]))
+            await expect("player", "Example")
+        finally:
+            other.disconnect()
     finally:
         watch.cancel()
         with contextlib.suppress(asyncio.CancelledError):
