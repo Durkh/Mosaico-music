@@ -17,7 +17,8 @@ static void fixture(remote_t *r, uint64_t ms)
     static const char *albums[] = {"Distant Shores", "Midnight Radio", "Tidal Pool"};
     static const unsigned lighting[] = {0x961aff, 0x118aff, 0x20ecac};
     static const unsigned mountains[] = {0xde7161, 0xac4961, 0x803b59,
-                                         0x492947, 0x281d36, 0x151326};
+                                         0x492947, 0x281d36, 0x151326
+                                        };
     if (!r->connected || changed) {
         remote_snapshot_t s = {.generation = r->state.generation + 1,
                                .status = STATUS_PLAYING,
@@ -26,7 +27,8 @@ static void fixture(remote_t *r, uint64_t ms)
                                .audio_available = true,
                                .duration_ms = 228000,
                                .position_ms = changed ? 0 : 82000,
-                               .rgb = lighting[track]};
+                               .rgb = lighting[track]
+                              };
         snprintf(s.track, sizeof s.track, "%d", track);
         snprintf(s.title, sizeof s.title, "%s", titles[track]);
         snprintf(s.album, sizeof s.album, "%s", albums[track]);
@@ -41,11 +43,13 @@ static void fixture(remote_t *r, uint64_t ms)
             for (int y = 0; y < 480; y++) {
                 unsigned c =
                     ((69 + y * 186 / 320) << 16) | ((52 + y * 97 / 320) << 8) | (114 + y / 20);
-                if ((x - 312) * (x - 312) + (y - 164) * (y - 164) < 87 * 87)
+                if ((x - 312) * (x - 312) + (y - 164) * (y - 164) < 87 * 87) {
                     c = 0xffe4ac;
+                }
                 for (int k = 0; k < 6; k++)
-                    if (y > edge[k])
+                    if (y > edge[k]) {
                         c = mountains[k];
+                    }
                 cover[y * 480 + x] = color(c);
             }
         }
@@ -63,9 +67,10 @@ static void fixture(remote_t *r, uint64_t ms)
     if (r->state.status == STATUS_PLAYING) {
         for (int j = 0; j < 31; j++)
             levels[j] = 28 + (1 - j / 42.f) *
-                                 (120 + 62 * sinf(t * 6 + j * .4f) + 44 * sinf(t * 11 + j * .92f));
-        for (int j = 31; j < 33; j++)
+                        (120 + 62 * sinf(t * 6 + j * .4f) + 44 * sinf(t * 11 + j * .92f));
+        for (int j = 31; j < 33; j++) {
             levels[j] = 158 + 46 * sinf(t * 6 + j * .5f) + 23 * sinf(t * 15 + j);
+        }
     }
     remote_levels(r, levels, ms);
 }
@@ -83,4 +88,7 @@ esp_gsp_err_t gsp_bridge_app_init(esp_gsp_handle_t ui)
 {
     return remote_ui_start(ui, fixture, send_action, NULL);
 }
-void gsp_bridge_app_deinit(esp_gsp_handle_t ui) { remote_ui_stop(ui); }
+void gsp_bridge_app_deinit(esp_gsp_handle_t ui)
+{
+    remote_ui_stop(ui);
+}

@@ -29,8 +29,10 @@ static void test_frames(void)
                   .state = {.title = "São Paulo • Москва • a very long title for scrolling",
                             .album = "Distant Shores",
                             .track = "A",
-                            .rgb = 0x9900ff},
-                  .mode = MODE_VU};
+                            .rgb = 0x9900ff
+                           },
+                  .mode = MODE_VU
+                 };
     assert(views_start());
     views_frame(frame);
     remote_render(&r, 1000);
@@ -50,6 +52,10 @@ static void test_frames(void)
     assert(memcmp(saved, frame, sizeof frame));
     r.mode = MODE_SPECTRUM;
     remote_render(&r, 6500);
+    memcpy(saved, frame, sizeof frame);
+    r.state.audio_available = true;
+    remote_render(&r, 6500);
+    assert(memcmp(saved, frame, sizeof frame));
     memcpy(saved, frame, sizeof frame);
     r.state.rgb = 0xff0000;
     remote_render(&r, 6500);

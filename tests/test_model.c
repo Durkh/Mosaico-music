@@ -12,8 +12,12 @@ static const remote_snapshot_t playing = {
 
 static action_t drag(int start, int end, uint64_t ms)
 {
-    assert(remote_touch(&r, (touch_t){TOUCH_DOWN, start, 240, ms}) == ACTION_NONE);
-    return remote_touch(&r, (touch_t){TOUCH_UP, end, 240, ms});
+    assert(remote_touch(&r, (touch_t) {
+        TOUCH_DOWN, start, 240, ms
+    }) == ACTION_NONE);
+    return remote_touch(&r, (touch_t) {
+        TOUCH_UP, end, 240, ms
+    });
 }
 
 static bool overlay_at(uint64_t ms)
@@ -34,9 +38,15 @@ static void test_gestures(void)
     assert(drag(360, 120, 3) == ACTION_NONE && r.mode == MODE_VU);
     assert(drag(360, 120, 4) == ACTION_NONE && r.mode == MODE_NOW_PLAYING);
     assert(drag(120, 360, 5) == ACTION_NONE && r.mode == MODE_VU && !r.overlay);
-    remote_touch(&r, (touch_t){TOUCH_DOWN, 240, 240, 6});
-    remote_touch(&r, (touch_t){TOUCH_MOVE, 400, 240, 7});
-    assert(remote_touch(&r, (touch_t){TOUCH_UP, 240, 240, 8}) == ACTION_NONE && !r.overlay);
+    remote_touch(&r, (touch_t) {
+        TOUCH_DOWN, 240, 240, 6
+    });
+    remote_touch(&r, (touch_t) {
+        TOUCH_MOVE, 400, 240, 7
+    });
+    assert(remote_touch(&r, (touch_t) {
+        TOUCH_UP, 240, 240, 8
+    }) == ACTION_NONE && !r.overlay);
     assert(drag(240, 240, 10) == ACTION_NONE && r.overlay);
     assert(drag(120, 120, 20) == ACTION_NONE && r.overlay);
     assert(drag(240, 240, 3000) == ACTION_PLAY_PAUSE && r.state.status == STATUS_PLAYING);
