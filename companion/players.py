@@ -14,6 +14,31 @@ DBUS = "org.freedesktop.DBus"
 PROPERTIES = DBUS + ".Properties"
 RESYNC_SECONDS = 5
 CALL_TIMEOUT = 2
+MAX_TEXT_BYTES = 1023
+_CONTROL_SPACES = str.maketrans({i: " " for i in range(32)})
+
+
+def _display_text(value):
+    # Flatten controls so JSON escaping costs at most two bytes per byte.
+    # Four display fields then use at most 8184 bytes of the 16 KiB frame.
+    if not isinstance(value, str):
+        return ""
+    raw = value[:MAX_TEXT_BYTES].translate(_CONTROL_SPACES).encode("utf-8", "replace")
+    return raw[:MAX_TEXT_BYTES].decode("utf-8", "ignore")
+
+
+def _artists(values):
+    if not isinstance(values, list):
+        return ""
+    names = []
+    remaining = MAX_TEXT_BYTES
+    for value in values:
+        name = _display_text(value)
+        names.append(name)
+        remaining -= len(name.encode()) + 2
+        if remaining <= 0:
+            break
+    return _display_text(", ".join(names))
 
 
 def _now():
@@ -146,12 +171,12 @@ class Players:
                 position += int(max(0, now_ms - item.sampled) * item.props.get("Rate", 1))
                 position = max(0, min(position, duration) if duration is not None else position)
             result.update(
-                player=player,
+                player=_display_text(player),
                 track=str(item.track),
                 status=item.status,
-                title=meta.get("xesam:title") or player,
-                album=meta.get("xesam:album", ""),
-                artist=", ".join(meta.get("xesam:artist", [])),
+                title=_display_text(meta.get("xesam:title") or player),
+                album=_display_text(meta.get("xesam:album")),
+                artist=_artists(meta.get("xesam:artist")),
                 actions=list(item.methods()),
                 position_ms=position,
                 duration_ms=duration,
