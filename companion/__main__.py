@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import fcntl
+from ipaddress import IPv4Address
 import os
 from pathlib import Path
 import signal
@@ -39,7 +40,7 @@ async def _handle(pairing, reader, writer):
         writer.close()
 
 
-async def control(path, command, confirm=input):
+async def control(path, command, confirm=input, *, board_ip=None):
     reader, writer = await asyncio.open_unix_connection(path)
     try:
         writer.write((command + "\n").encode())
@@ -48,6 +49,9 @@ async def control(path, command, confirm=input):
             peer = (await reader.readline()).decode().strip()
             if not peer:
                 print("No pending request. Confirm on the board and run pair again.")
+                return False
+            if board_ip is not None and peer != str(board_ip):
+                print(f"Expected board IP {board_ip}, received {peer}. Approval refused.")
                 return False
             if confirm(f"Check fingerprint and board IP {peer}. Type yes to approve > ") != "yes":
                 return False
@@ -86,7 +90,7 @@ async def _main(args):
     state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "music-remote"
     path = state / "control"
     if args.command != "run":
-        return 0 if await control(path, args.command) else 1
+        return 0 if await control(path, args.command, board_ip=getattr(args, "board_ip", None)) else 1
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     if state.stat().st_mode & 0o077:
         raise PermissionError("State directory must be private")
@@ -104,7 +108,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run")
     run_parser.add_argument("--host", default=os.getenv("MUSIC_REMOTE_HOST", "127.0.0.1"))
-    commands.add_parser("pair")
+    commands.add_parser("pair").add_argument("--board-ip", type=IPv4Address, help="Require this peer IPv4 address")
     commands.add_parser("revoke")
     try:
         return asyncio.run(_main(parser.parse_args()))

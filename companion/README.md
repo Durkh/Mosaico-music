@@ -32,8 +32,12 @@ environment file and restart the unit if the address changes.
 Run `"$venv/bin/python" -m companion pair` to display the certificate SHA-256.
 With no pending board this prints instructions and exits with status 1.
 Compare the full fingerprint on the board before confirming there. Within
-90 seconds run the same command again. Check the board IP and fingerprint
-and type `yes` only for your request. Verify a live track or system levels.
+90 seconds run `"$venv/bin/python" -m companion pair --board-ip 192.168.1.20`,
+replacing the example with the board IPv4 address verified independently
+from live Vibe Mode network information or the router's current DHCP lease
+for the board MAC. The optional flag refuses a different peer before prompting.
+Without it, check the displayed IP manually. Type `yes` only if both the IP
+and full TLS fingerprint match. Verify a live track or system levels.
 
 Run `"$venv/bin/python" -m companion revoke` while the service is active to
 disconnect the board and forget its token. Clear pairing on the board before

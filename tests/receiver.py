@@ -27,7 +27,8 @@ class Receiver:
                 )
                 while not pairing.pending:
                     await asyncio.sleep(0.01)
-                assert await control(path, "pair", lambda _: "yes")
+                assert not await control(path, "pair", lambda _: "yes", board_ip="127.0.0.2")
+                assert await control(path, "pair", lambda _: "yes", board_ip="127.0.0.1")
                 welcome = json.loads(await ws.recv())
                 snap = json.loads(await ws.recv())
                 self.title = snap["title"]

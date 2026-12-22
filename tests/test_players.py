@@ -1,3 +1,5 @@
+import json
+
 from companion.players import Players
 
 
@@ -172,3 +174,16 @@ async def _exercise():
         with contextlib.suppress(asyncio.CancelledError):
             await watch
         endpoint.disconnect()
+
+
+def test_snapshot_text_limits():
+    players = Players()
+    escaped = '"\\\x01' * 2000
+    meta = {"xesam:title": "🎵" * 500, "xesam:album": escaped, "xesam:artist": [escaped] * 100}
+    players.update("app", ":1", state(Identity=escaped, Metadata=meta), 0)
+    snap = players.snapshot(0)
+    assert snap["title"] == "🎵" * 255
+    for key in ("album", "artist", "player"):
+        assert snap[key] == '"\\ ' * 341
+    snap.update(audio_available=True, rgb="#123456")
+    assert len(json.dumps(snap, ensure_ascii=False).encode()) <= 16 * 1024
