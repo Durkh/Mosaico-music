@@ -61,12 +61,11 @@ async def test_superseded(monkeypatch):
     assert not await pending and current.jpeg == b"new"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("url", ["", "file://remote/etc/passwd", "http://127.0.0.1",
                                  "https://[::1]", "http://169.254.169.254"])
-async def test_unsafe(monkeypatch, url):
+def test_unsafe(monkeypatch, url):
     monkeypatch.setattr(socket, "create_connection", lambda *a, **kw: pytest.fail("connected"))
-    assert await art.load_mpris(url) == (b"", "#8800ff")
+    assert art._convert(url) == (b"", "#8800ff")
 
 
 def test_pixel_limit(monkeypatch):
@@ -74,9 +73,8 @@ def test_pixel_limit(monkeypatch):
     assert art.prepare(picture()) == (b"", "#8800ff")
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("target", ["file:///tmp/a", "http://10.1.2.3/a"])
-async def test_redirect(monkeypatch, target):
+def test_redirect(monkeypatch, target):
     from unittest.mock import MagicMock
 
     connection = MagicMock()
@@ -87,5 +85,25 @@ async def test_redirect(monkeypatch, target):
     connect = MagicMock()
     monkeypatch.setattr(socket, "create_connection", connect)
     monkeypatch.setattr(art, "_file", lambda parts: pytest.fail("file redirect"))
-    assert await art.load_mpris("http://8.8.8.8/a") == art.EMPTY
+    assert art._convert("http://8.8.8.8/a") == art.EMPTY
     assert connect.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_deadline_reaps_blocked_workers(monkeypatch):
+    import sys
+
+    spawn = asyncio.create_subprocess_exec
+    children = []
+
+    async def stalled(*args, **kwargs):
+        child = await spawn(sys.executable, "-c", "import time; time.sleep(60)", **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", stalled)
+    monkeypatch.setattr(art, "TIMEOUT", 0.2)
+    for _ in range(2):
+        assert await asyncio.wait_for(art.load_mpris("file:///missing"), 1) == art.EMPTY
+    assert len(children) == 2
+    assert all(child.returncode == -9 for child in children)

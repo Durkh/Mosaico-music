@@ -6,7 +6,9 @@ import os
 import socket
 import ssl
 import stat
+import sys
 import time
+from contextlib import suppress
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException
@@ -132,13 +134,34 @@ def _fetch(url):
     return b""
 
 
+def _convert(url):
+    try:
+        return prepare(_fetch(url))
+    except (OSError, HTTPException, ValueError):
+        return EMPTY
+
+
 async def load_mpris(url: str) -> tuple[bytes, str]:
-    """Fetch and resize a host player's mpris:artUrl away from the event loop."""
+    """A disposable process bounds even blocking DNS, file reads and image decoding."""
     if not url:
         return EMPTY
+    deadline = time.monotonic() + TIMEOUT
     try:
-        return await asyncio.wait_for(asyncio.to_thread(lambda: prepare(_fetch(url))), TIMEOUT)
-    except (asyncio.TimeoutError, OSError, HTTPException, ValueError):
+        worker = await asyncio.create_subprocess_exec(
+            sys.executable, "-I", __file__, stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            remaining = _remaining(deadline)
+            output, _ = await asyncio.wait_for(worker.communicate(url.encode()), remaining)
+            if worker.returncode or len(output) < 7:
+                return EMPTY
+            return output[7:], output[:7].decode("ascii")
+        finally:
+            if worker.returncode is None:
+                with suppress(ProcessLookupError):
+                    worker.kill()
+                await worker.communicate()
+    except (asyncio.TimeoutError, OSError, ValueError):
         return EMPTY
 
 
@@ -167,3 +190,8 @@ class Art:
             return False
         self.jpeg, self.rgb = result
         return True
+
+
+if __name__ == "__main__":
+    jpeg, rgb = _convert(sys.stdin.buffer.read().decode())
+    sys.stdout.buffer.write(rgb.encode("ascii") + jpeg)
