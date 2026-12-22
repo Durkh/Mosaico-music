@@ -9,3 +9,5 @@ dependencies:
   espressif/esp-gsp: "==1.12.1"
   # The BSP display adapter uses headers deprecated by LVGL 9.6.
   lvgl/lvgl: "==9.5.0"
+  espressif/esp_websocket_client: "==1.9.0"
+  espressif/cjson: "==1.7.19~2"
