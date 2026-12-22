@@ -47,6 +47,8 @@ typedef struct {
 
     // Private bookkeeping for caller-owned storage.
     uint64_t snapshot_ms, activity_ms;
+    uint64_t meter_ms, sample_ms;
+    uint8_t targets[REMOTE_CHANNELS];
     touch_t down;
     bool tracking, moved;
 } remote_t;
@@ -56,6 +58,8 @@ void remote_init(remote_t *r);
 void remote_snapshot(remote_t *r, const remote_snapshot_t *s, uint64_t ms);
 void remote_disconnect(remote_t *r, uint64_t ms);
 void remote_tick(remote_t *r, uint64_t ms);
+// Newest validated bands and stereo RMS, each 0..255, with local receipt time.
+void remote_levels(remote_t *r, const uint8_t levels[REMOTE_CHANNELS], uint64_t ms);
 bool remote_enabled(const remote_t *r, action_t action);
 // Dispatch the returned action with the current generation and track.
 action_t remote_touch(remote_t *r, touch_t event);
