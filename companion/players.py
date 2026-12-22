@@ -192,10 +192,23 @@ class Players:
             elif msg.path == PATH:
                 if msg.interface == PLAYER and msg.member == "Seeked":
                     self.seek(msg.sender, msg.body[0], _now())
-                elif msg.interface == PROPERTIES and msg.member == "PropertiesChanged":
+                elif (msg.interface == PROPERTIES and msg.member == "PropertiesChanged"
+                      and msg.signature == "sa{sv}as"):
+                    interface, changes, _ = msg.body
                     for name, owner in owners.items():
-                        if owner == msg.sender:
-                            schedule(name)
+                        if owner != msg.sender:
+                            continue
+                        # Coalesce full samples only. A rapid pause and resume
+                        # can leave GetAll unchanged while switching players.
+                        item = self._sessions.get(name)
+                        if item and interface == PLAYER and "PlaybackStatus" in changes:
+                            status = _unwrap(changes["PlaybackStatus"])
+                            if status in ("Playing", "Paused", "Stopped") and status.lower() != item.status:
+                                props = dict(item.props, PlaybackStatus=status)
+                                # The previous sample's position predates this transition.
+                                props.pop("Position", None)
+                                self.update(name, owner, props, _now())
+                        schedule(name)
 
         bus.add_message_handler(signal)
         try:
