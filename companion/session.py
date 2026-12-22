@@ -255,7 +255,8 @@ async def serve(players, frames, art, *, pairing, host, port=8765, advertise=Tru
 
     async def handle(ws):
         try:
-            hello = _parse(await asyncio.wait_for(ws.recv(), 10))
+            # The board compares the displayed fingerprint before sending hello.
+            hello = _parse(await asyncio.wait_for(ws.recv(), PAIR_TIMEOUT))
             udp_port = hello.get("udp_port")
             if (hello.get("type") != "hello" or type(hello.get("version")) is not int
                     or hello["version"] != VERSION or type(udp_port) is not int
