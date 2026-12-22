@@ -1,4 +1,5 @@
 """Loopback board stand-in."""
+
 import asyncio
 import base64
 import json
@@ -21,10 +22,11 @@ class Receiver:
             udp.bind(("127.0.0.1", 0))
             udp.setblocking(False)
             async with connect(f"wss://127.0.0.1:{port}", ssl=context) as ws:
-                await ws.send(json.dumps(dict(type="hello", version=1, pin=pairing.fingerprint,
-                                              udp_port=udp.getsockname()[1])))
+                await ws.send(
+                    json.dumps(dict(type="hello", version=1, pin=pairing.fingerprint, udp_port=udp.getsockname()[1]))
+                )
                 while not pairing.pending:
-                    await asyncio.sleep(.01)
+                    await asyncio.sleep(0.01)
                 assert await control(path, "pair", lambda _: "yes")
                 welcome = json.loads(await ws.recv())
                 snap = json.loads(await ws.recv())
@@ -36,8 +38,17 @@ class Receiver:
                     assert session == int(welcome["session"]) and levels == bytes([42]) * 33
                     self.frames += 1
                 if music:
-                    await ws.send(json.dumps(dict(type="command", id=1, generation=snap["generation"],
-                                                  track=snap["track"], action="play_pause")))
+                    await ws.send(
+                        json.dumps(
+                            dict(
+                                type="command",
+                                id=1,
+                                generation=snap["generation"],
+                                track=snap["track"],
+                                action="play_pause",
+                            )
+                        )
+                    )
                     seen = set()
                     while len(seen) < 2:
                         msg = json.loads(await ws.recv())

@@ -1,4 +1,5 @@
 """Single asyncio loop owns the MPRIS session and displayed player."""
+
 import asyncio
 from dataclasses import dataclass
 import time
@@ -50,15 +51,19 @@ class _Session:
 
     @property
     def identity(self):
-        return tuple(self.metadata.get(key) for key in (
-            "mpris:trackid", "xesam:url", "xesam:title", "xesam:artist", "xesam:album"))
+        return tuple(
+            self.metadata.get(key)
+            for key in ("mpris:trackid", "xesam:url", "xesam:title", "xesam:artist", "xesam:album")
+        )
 
     def methods(self):
         if not self.props.get("CanControl"):
             return {}
-        gates = {"previous": ("CanGoPrevious", "Previous"),
-                 "play_pause": ("CanPause" if self.status == "playing" else "CanPlay", "PlayPause"),
-                 "next": ("CanGoNext", "Next")}
+        gates = {
+            "previous": ("CanGoPrevious", "Previous"),
+            "play_pause": ("CanPause" if self.status == "playing" else "CanPlay", "PlayPause"),
+            "next": ("CanGoNext", "Next"),
+        }
         return {action: method for action, (cap, method) in gates.items() if self.props.get(cap)}
 
 
@@ -73,9 +78,14 @@ class Players:
     def _select(self):
         def rank(name):
             session = self._sessions[name]
-            return (session.status == "playing", session.status == "paused",
-                    session.status == "paused" and self._selection == (name, session.owner),
-                    session.started, name)
+            return (
+                session.status == "playing",
+                session.status == "paused",
+                session.status == "paused" and self._selection == (name, session.owner),
+                session.started,
+                name,
+            )
+
         name = max(self._sessions, key=rank, default=None)
         selection = (name, self._sessions[name].owner) if name else None
         if selection != self._selection:
@@ -90,8 +100,7 @@ class Players:
         """Replace a full property sample, retaining play order across polls."""
         self._revision += 1
         old = self._sessions.get(name)
-        item = _Session(owner, props, self._revision, self._revision,
-                        _ms(props.get("Position")), now_ms)
+        item = _Session(owner, props, self._revision, self._revision, _ms(props.get("Position")), now_ms)
         if old and old.owner == owner:
             if item.status != "playing" or old.status == "playing":
                 item.started = old.started
@@ -115,9 +124,19 @@ class Players:
 
     def snapshot(self, now_ms: int) -> dict:
         item = self._current
-        result = dict(type="snapshot", generation=self._generation, track="", player="System audio",
-                      status="stopped", title="System audio", artist="", album="", actions=[],
-                      position_ms=None, duration_ms=None)
+        result = dict(
+            type="snapshot",
+            generation=self._generation,
+            track="",
+            player="System audio",
+            status="stopped",
+            title="System audio",
+            artist="",
+            album="",
+            actions=[],
+            position_ms=None,
+            duration_ms=None,
+        )
         if item:
             meta = item.metadata
             player = item.props.get("Identity") or self._selection[0].removeprefix(ROOT + ".")
@@ -126,10 +145,17 @@ class Players:
             if position is not None and item.status == "playing":
                 position += int(max(0, now_ms - item.sampled) * item.props.get("Rate", 1))
                 position = max(0, min(position, duration) if duration is not None else position)
-            result.update(player=player, track=str(item.track), status=item.status,
-                          title=meta.get("xesam:title") or player, album=meta.get("xesam:album", ""),
-                          artist=", ".join(meta.get("xesam:artist", [])), actions=list(item.methods()),
-                          position_ms=position, duration_ms=duration)
+            result.update(
+                player=player,
+                track=str(item.track),
+                status=item.status,
+                title=meta.get("xesam:title") or player,
+                album=meta.get("xesam:album", ""),
+                artist=", ".join(meta.get("xesam:artist", [])),
+                actions=list(item.methods()),
+                position_ms=position,
+                duration_ms=duration,
+            )
         return result
 
     def _target(self, generation, action):
@@ -159,9 +185,14 @@ class Players:
         return await self._call(owner, PLAYER, method) is not None
 
     async def _call(self, owner, interface, member, signature="", *body):
-        message = Message(destination=owner, interface=interface, member=member,
-                          path="/org/freedesktop/DBus" if owner == DBUS else PATH,
-                          signature=signature, body=list(body))
+        message = Message(
+            destination=owner,
+            interface=interface,
+            member=member,
+            path="/org/freedesktop/DBus" if owner == DBUS else PATH,
+            signature=signature,
+            body=list(body),
+        )
         try:
             reply = await asyncio.wait_for(self._bus.call(message), CALL_TIMEOUT)
         except (asyncio.TimeoutError, OSError, EOFError):
@@ -192,8 +223,7 @@ class Players:
             elif msg.path == PATH:
                 if msg.interface == PLAYER and msg.member == "Seeked":
                     self.seek(msg.sender, msg.body[0], _now())
-                elif (msg.interface == PROPERTIES and msg.member == "PropertiesChanged"
-                      and msg.signature == "sa{sv}as"):
+                elif msg.interface == PROPERTIES and msg.member == "PropertiesChanged" and msg.signature == "sa{sv}as":
                     interface, changes, _ = msg.body
                     for name, owner in owners.items():
                         if owner != msg.sender:
@@ -212,9 +242,11 @@ class Players:
 
         bus.add_message_handler(signal)
         try:
-            for rule in (f"sender='{DBUS}',member='NameOwnerChanged',arg0namespace='{ROOT}'",
-                         f"path='{PATH}',interface='{PROPERTIES}',member='PropertiesChanged'",
-                         f"path='{PATH}',interface='{PLAYER}',member='Seeked'"):
+            for rule in (
+                f"sender='{DBUS}',member='NameOwnerChanged',arg0namespace='{ROOT}'",
+                f"path='{PATH}',interface='{PROPERTIES}',member='PropertiesChanged'",
+                f"path='{PATH}',interface='{PLAYER}',member='Seeked'",
+            ):
                 if await self._call(DBUS, DBUS, "AddMatch", "s", "type='signal'," + rule) is None:
                     raise RuntimeError("MPRIS subscription failed")
             names = await self._call(DBUS, DBUS, "ListNames")

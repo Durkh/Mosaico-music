@@ -12,7 +12,7 @@ from receiver import Receiver
 async def frames(enabled):
     while enabled:
         yield bytes([42]) * 33
-        await asyncio.sleep(.02)
+        await asyncio.sleep(0.02)
 
 
 @pytest.mark.asyncio
@@ -21,8 +21,12 @@ async def test_loopback(tmp_path, music, audio):
     calls = []
     players = Players()
     if music:
-        players.update("app", ":1", dict(PlaybackStatus="Playing", CanControl=True,
-                       CanPause=True, Metadata={"xesam:title": "Afterglow"}), 0)
+        players.update(
+            "app",
+            ":1",
+            dict(PlaybackStatus="Playing", CanControl=True, CanPause=True, Metadata={"xesam:title": "Afterglow"}),
+            0,
+        )
 
     async def dispatch(generation, action):
         assert action == "play_pause"
@@ -38,8 +42,9 @@ async def test_loopback(tmp_path, music, audio):
     pairing = Pairing(tmp_path)
     path = tmp_path / "control"
     ready = asyncio.get_running_loop().create_future()
-    task = asyncio.create_task(run(path, players, frames(audio), art, pairing=pairing,
-                                  host="127.0.0.1", port=0, advertise=False, ready=ready))
+    task = asyncio.create_task(
+        run(path, players, frames(audio), art, pairing=pairing, host="127.0.0.1", port=0, advertise=False, ready=ready)
+    )
     try:
         port = await asyncio.wait_for(ready, 3)
         assert path.stat().st_mode & 0o077 == 0

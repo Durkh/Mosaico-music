@@ -20,7 +20,7 @@ pytestmark = pytest.mark.asyncio
 async def frames():
     while True:
         yield bytes(33)
-        await asyncio.sleep(.01)
+        await asyncio.sleep(0.01)
 
 
 async def load(track, url):
@@ -32,8 +32,9 @@ async def server(path, source=frames):
     pairing = Pairing(path)
     ready = asyncio.get_running_loop().create_future()
     art = SimpleNamespace(load=load, jpeg=bytes(9000), rgb="#8800ff")
-    task = asyncio.create_task(serve(Players(), source(), art, pairing=pairing,
-                                    host=HOST, port=0, advertise=False, ready=ready))
+    task = asyncio.create_task(
+        serve(Players(), source(), art, pairing=pairing, host=HOST, port=0, advertise=False, ready=ready)
+    )
     try:
         port = await asyncio.wait_for(ready, 3)
         context = ssl.create_default_context(cafile=str(path / "cert.pem"))
@@ -61,7 +62,7 @@ async def pair(ws, pairing, udp):
     for _ in range(100):
         if pairing.pending:
             break
-        await asyncio.sleep(.01)
+        await asyncio.sleep(0.01)
     assert pairing.pending == HOST
     assert await pairing.approve()
     return await receive(ws)
@@ -108,8 +109,7 @@ async def test_ack_during_art(tmp_path):
             await pair(ws, pairing, udp)
             snapshot = await receive(ws)
             assert snapshot["type"] == "snapshot"
-            await ws.send(json.dumps(dict(type="command", id=1, generation=-1,
-                                          track="", action="next")))
+            await ws.send(json.dumps(dict(type="command", id=1, generation=-1, track="", action="next")))
             messages = []
             while len([m for m in messages if m["type"] == "art"]) < 2:
                 messages.append(await receive(ws))
@@ -142,14 +142,14 @@ async def test_audio_stall_and_recovery(tmp_path):
 
 
 async def test_pending_timeout(tmp_path, monkeypatch):
-    monkeypatch.setattr("companion.session.PAIR_TIMEOUT", .2)
+    monkeypatch.setattr("companion.session.PAIR_TIMEOUT", 0.2)
     async with server(tmp_path) as (pairing, client, udp):
         async with client as ws:
             await hello(ws, udp, pin=pairing.fingerprint)
             for _ in range(20):
                 if pairing.pending:
                     break
-                await asyncio.sleep(.005)
+                await asyncio.sleep(0.005)
             assert pairing.pending == HOST
             with pytest.raises(ConnectionClosed):
                 await receive(ws)
@@ -159,6 +159,7 @@ async def test_pending_timeout(tmp_path, monkeypatch):
 
 async def test_snapshot_timing():
     from companion.session import _snapshot_due
+
     old = dict(status="playing", position_ms=300, duration_ms=10000)
     assert not _snapshot_due(old, dict(old, position_ms=550), 250)
     assert not _snapshot_due(old, dict(old, position_ms=800), 250)

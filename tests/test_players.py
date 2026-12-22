@@ -45,13 +45,13 @@ def test_metadata_and_controls():
     assert snap["title"] == "app" and snap["album"] == ""
     assert snap["actions"] == ["next"]
     assert not players.command(snap["generation"], "previous")
-    metadata = {"xesam:title": "歌"*300, "xesam:artist": ["A", "B"],
-                "xesam:album": "Disc", "mpris:length": 5000000}
-    players.update("app", ":1", state("Paused", CanPlay=True, CanGoPrevious=True,
-                                      Metadata=metadata, Position=1000000), 1)
+    metadata = {"xesam:title": "歌" * 300, "xesam:artist": ["A", "B"], "xesam:album": "Disc", "mpris:length": 5000000}
+    players.update(
+        "app", ":1", state("Paused", CanPlay=True, CanGoPrevious=True, Metadata=metadata, Position=1000000), 1
+    )
     new = players.snapshot(500)
     assert new["track"] != snap["track"]
-    assert new["title"] == "歌"*300 and new["artist"] == "A, B" and new["album"] == "Disc"
+    assert new["title"] == "歌" * 300 and new["artist"] == "A, B" and new["album"] == "Disc"
     assert new["position_ms"] == 1000 and new["duration_ms"] == 5000
     assert new["actions"] == ["previous", "play_pause", "next"]
     players.update("app", ":1", {"CanControl": False, "CanPlay": True}, 501)
@@ -69,9 +69,18 @@ def test_seek():
 def test_private_bus():
     import subprocess
     import sys
-    subprocess.run(["dbus-run-session", "--", sys.executable, "-c",
-                    "import runpy, asyncio; asyncio.run(runpy.run_path('tests/test_players.py')['_exercise']())"],
-                   check=True, timeout=10)
+
+    subprocess.run(
+        [
+            "dbus-run-session",
+            "--",
+            sys.executable,
+            "-c",
+            "import runpy, asyncio; asyncio.run(runpy.run_path('tests/test_players.py')['_exercise']())",
+        ],
+        check=True,
+        timeout=10,
+    )
 
 
 async def _exercise():
@@ -86,8 +95,12 @@ async def _exercise():
     players = Players()
     watch = asyncio.create_task(players.watch())
     name = module.ROOT + ".test"
-    props = {"Position": Variant("x", 1000000), "CanGoNext": Variant("b", True),
-             "CanControl": Variant("b", True), "PlaybackStatus": Variant("s", "Paused")}
+    props = {
+        "Position": Variant("x", 1000000),
+        "CanGoNext": Variant("b", True),
+        "CanControl": Variant("b", True),
+        "PlaybackStatus": Variant("s", "Paused"),
+    }
 
     def handle(msg):
         if msg.member == "Get":
@@ -115,8 +128,11 @@ async def _exercise():
         props["Position"] = Variant("x", 3000000)
         await expect("position_ms", 3000)
         props["CanControl"] = Variant("b", False)
-        await endpoint.send(Message.new_signal(module.PATH, module.PROPERTIES, "PropertiesChanged",
-                                               "sa{sv}as", [module.PLAYER, props, []]))
+        await endpoint.send(
+            Message.new_signal(
+                module.PATH, module.PROPERTIES, "PropertiesChanged", "sa{sv}as", [module.PLAYER, props, []]
+            )
+        )
         await expect("actions", [])
         await endpoint.release_name(name)
         await expect("player", "System audio")
@@ -139,9 +155,15 @@ async def _exercise():
             await expect("player", "Other")
             # GetAll always sees Playing, even between these two signals.
             for status in ("Paused", "Playing"):
-                await endpoint.send(Message.new_signal(
-                    module.PATH, module.PROPERTIES, "PropertiesChanged", "sa{sv}as",
-                    [module.PLAYER, {"PlaybackStatus": Variant("s", status)}, []]))
+                await endpoint.send(
+                    Message.new_signal(
+                        module.PATH,
+                        module.PROPERTIES,
+                        "PropertiesChanged",
+                        "sa{sv}as",
+                        [module.PLAYER, {"PlaybackStatus": Variant("s", status)}, []],
+                    )
+                )
             await expect("player", "Example")
         finally:
             other.disconnect()

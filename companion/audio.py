@@ -17,8 +17,7 @@ _EDGES = np.geomspace(40, 16000, 32)
 # Use the closest bin where a low-frequency band is narrower than one bin.
 _START = np.searchsorted(_FREQ, _EDGES[:-1])
 _STOP = np.searchsorted(_FREQ, _EDGES[1:])
-_START = np.where(_START == _STOP, np.rint(np.sqrt(_EDGES[:-1] * _EDGES[1:]) *
-                                          _SIZE / _RATE).astype(int), _START)
+_START = np.where(_START == _STOP, np.rint(np.sqrt(_EDGES[:-1] * _EDGES[1:]) * _SIZE / _RATE).astype(int), _START)
 _STOP = np.maximum(_START + 1, _STOP)
 
 
@@ -53,18 +52,32 @@ async def _process(*args):
 async def _sink() -> str | None:
     async with _process("wpctl", "inspect", "@DEFAULT_AUDIO_SINK@") as proc:
         output, _ = await asyncio.wait_for(proc.communicate(), 2)
-        props = dict(re.findall(r'(media\.class|node\.name)\s*=\s*"([^"]+)"',
-                                output.decode(errors="replace")))
+        props = dict(re.findall(r'(media\.class|node\.name)\s*=\s*"([^"]+)"', output.decode(errors="replace")))
         if proc.returncode == 0 and props.get("media.class") == "Audio/Sink":
             return props.get("node.name")
     return None
 
 
 def _command(name: str) -> list[str]:
-    return ["pw-cat", "--record", "--target", name, "--properties",
-            "{ stream.capture.sink=true node.dont-fallback=true node.dont-reconnect=true }",
-            "--rate", str(_RATE), "--channels", "2", "--channel-map", "stereo",
-            "--format", "f32", "--latency", str(_HOP), "-"]
+    return [
+        "pw-cat",
+        "--record",
+        "--target",
+        name,
+        "--properties",
+        "{ stream.capture.sink=true node.dont-fallback=true node.dont-reconnect=true }",
+        "--rate",
+        str(_RATE),
+        "--channels",
+        "2",
+        "--channel-map",
+        "stereo",
+        "--format",
+        "f32",
+        "--latency",
+        str(_HOP),
+        "-",
+    ]
 
 
 async def _frames(reader: asyncio.StreamReader) -> AsyncIterator[bytes]:

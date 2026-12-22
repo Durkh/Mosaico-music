@@ -23,8 +23,7 @@ def test_fixture():
 
 def test_invalid():
     packet = encode(KEY, 7, 1, 42, bytes(33))
-    for bad in (packet[:-1], packet + b'x', packet[:-1] + bytes([packet[-1] ^ 1]),
-                b'\x02' + packet[1:]):
+    for bad in (packet[:-1], packet + b"x", packet[:-1] + bytes([packet[-1] ^ 1]), b"\x02" + packet[1:]):
         with pytest.raises(ValueError):
             decode(KEY, bad)
     with pytest.raises(ValueError):
