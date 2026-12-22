@@ -24,6 +24,9 @@ from .wire import LEVEL_COUNT, VERSION, encode
 CHUNK = 8192
 MAX_IMAGE = 131072
 PAIR_TIMEOUT = 90
+AUDIO_TTL_MS = 250
+POSITION_SYNC_MS = 5000
+SEEK_THRESHOLD_MS = 250
 DEFAULT_RGB = "#8800ff"
 
 
@@ -148,12 +151,32 @@ async def _commands(ws, pairing, players, idle):
         idle.set()
 
 
+def _fresh(sample):
+    return sample is not None and _now() - sample[0] <= AUDIO_TTL_MS
+
+
+def _snapshot_due(previous, current, elapsed):
+    if previous is None:
+        return True
+    position = current["position_ms"]
+    if previous["status"] != "playing" or previous["position_ms"] is None or position is None:
+        return previous != current
+    if dict(previous, position_ms=position) != current:
+        return True
+    expected = previous["position_ms"] + elapsed
+    if previous["duration_ms"] is not None:
+        expected = min(expected, previous["duration_ms"])
+    return elapsed >= POSITION_SYNC_MS or abs(position - expected) > SEEK_THRESHOLD_MS
+
+
 async def _updates(ws, players, art, latest, idle):
+    last_sent = 0
     previous = identity = loading = None
     try:
         while True:
             await idle.wait()
-            snap = players.snapshot(_now())
+            now = _now()
+            snap = players.snapshot(now)
             current = snap["generation"], snap["track"], players.art_url
             if identity != current:
                 if loading:
@@ -163,10 +186,11 @@ async def _updates(ws, players, art, latest, idle):
                 offset = 0
                 loading = asyncio.create_task(art.load(current[1], current[2] or ""))
             ready = loading.done() and loading.result()
-            snap.update(audio_available=bool(latest[0]), rgb=art.rgb if ready else DEFAULT_RGB)
-            if previous != snap:
+            snap.update(audio_available=_fresh(latest[0]), rgb=art.rgb if ready else DEFAULT_RGB)
+            if _snapshot_due(previous, snap, now - last_sent):
                 await _send(ws, **snap)
                 previous = snap
+                last_sent = now
             if ready and offset < len(art.jpeg) <= MAX_IMAGE and idle.is_set():
                 chunk = art.jpeg[offset:offset + CHUNK]
                 await _send(ws, type="art", generation=current[0], track=current[1],
@@ -198,7 +222,7 @@ async def _audio(host, peer, latest, session, key):
         seq = 0
         while True:
             sample = latest[0]
-            if sample and sample is not sent and _now() - sample[0] <= 250:
+            if sample is not sent and _fresh(sample):
                 sent = sample
                 seq += 1
                 try:
