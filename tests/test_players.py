@@ -68,6 +68,37 @@ def test_seek():
     assert players.snapshot(300)["position_ms"] == 3100
 
 
+def test_firefox_zero_polls_pause_resume_and_seek():
+    players = Players()
+    playing = state(Position=0, Metadata={"xesam:title": "Live"})
+    for ms in (0, 5000, 10000):
+        players.update("browser", ":1", playing, ms)
+        assert players.snapshot(ms)["position_ms"] == ms
+        assert players.snapshot(ms)["duration_ms"] is None
+    players.update("browser", ":1", dict(playing, PlaybackStatus="Paused"), 12000)
+    assert players.snapshot(18000)["position_ms"] == 12000
+    players.update("browser", ":1", playing, 18000)
+    assert players.snapshot(19000)["position_ms"] == 13000
+    players.seek(":1", 0, 19000)
+    players.update("browser", ":1", playing, 24000)
+    assert players.snapshot(24000)["position_ms"] == 5000
+
+
+def test_timing_survives_incomplete_samples_only_for_current_track():
+    players = Players()
+    metadata = {"xesam:title": "A"}
+    players.update("browser", ":1", state(Position=8000000, Metadata={**metadata, "mpris:length": 60000000}), 0)
+    players.update("browser", ":1", state(Metadata=metadata), 1000)
+    players.update("browser", ":1", state(Position=0, Metadata=metadata), 5000)
+    snap = players.snapshot(5000)
+    assert (snap["position_ms"], snap["duration_ms"]) == (13000, 60000)
+    players.update("browser", ":1", state(Position=2000000, Metadata=metadata), 6000)
+    assert players.snapshot(6000)["position_ms"] == 2000
+    players.update("browser", ":1", state(Position=0, Metadata={"xesam:title": "B"}), 7000)
+    snap = players.snapshot(7000)
+    assert (snap["position_ms"], snap["duration_ms"]) == (0, None)
+
+
 def test_private_bus():
     import subprocess
     import sys
