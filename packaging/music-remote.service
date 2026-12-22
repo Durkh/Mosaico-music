@@ -1,0 +1,14 @@
+[Unit]
+Description=Mosaico music remote
+PartOf=graphical-session.target
+
+[Service]
+EnvironmentFile=%h/.config/music-remote.env
+ExecStart=/usr/bin/env %h/.local/share/music-remote/venv/bin/python -m companion run
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target
