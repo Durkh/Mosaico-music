@@ -1,96 +1,68 @@
-# ESP-Mosaico music_remote
+# ESP-Mosaico music remote
 
-Created with `python mosaico.py project init my_app`.
-The same GSP scene and portable C UI run on PC and ESP-Mosaico.
+Control a Linux desktop player and see the default audio output on the board.
+Swipe horizontally between Now Playing, spectrum and stereo VU. Tap to show
+transport controls. Tap an enabled button to send a command. The overlay
+closes after 3.5 seconds of inactivity.
 
-From the workspace root:
+## Connect one computer
+
+1. Set up Wi-Fi in Vibe Mode. Keep the board and Linux computer on the same
+   trusted network. Follow the workspace [update guide](../../docs/mosaico-cli.md#select-an-update-method)
+   when installing the app, including its GSP resources.
+2. Follow the [companion setup](companion/README.md) to install the Python
+   service and bind it to the computer's LAN IPv4 address. The default loopback
+   address only works for local tests.
+3. The board discovers the service via mDNS. If discovery fails, hold the
+   screen for two seconds, select **Address**, enter the computer's IPv4
+   address and select **Connect**. Clear the field with **<** until it reads
+   **Automatic** and select **Connect** to restore discovery.
+4. Run the following in the Linux desktop session. The first invocation can
+   exit with status 1 after showing the fingerprint if approval is still
+   pending on the board.
+
+   ```sh
+   python="$HOME/.local/share/music-remote/venv/bin/python"
+   "$python" -m companion pair
+   ```
+
+   Compare the complete SHA-256 fingerprint across both lines on the board.
+   Only if it matches, tap **Pin matches**. Run the pair command again within
+   90 seconds, verify the board IP and type `yes`. Start playback to check
+   the displayed title and meter response.
+
+To unpair, run `"$python" -m companion revoke` with the service running.
+Hold the board screen for two seconds, tap **Forget** and confirm **Forget**.
+Clear both ends before pairing again.
+
+## Playback limits
+
+MPRIS determines which metadata and commands are available. Without a player
+the board shows System audio with controls disabled. The meters include other
+applications and notifications on the same output. Only levels travel over UDP.
+If capture fails, playback controls can still work.
+
+## Host checks
+
+From this directory in a Python 3.10+ environment with a C compiler and local
+socket access, run
+
+```sh
+python -m pip install '.[test]'
+python -m pytest -q tests/test_acceptance.py
+```
+
+The timeline connects the Linux service to the [native model](components/app_remote/README.md)
+over loopback using a Python transport adapter. It simulates player events,
+cover loading, level samples, packet loss and touch. It checks a single skip,
+cancellation of the previous cover, meter decay and fresh state after reconnect.
+The stale count covers snapshot titles and art messages at the model boundary.
+It does not measure rendered frames, Wi-Fi behavior or actual player support.
+
+For an interactive preview from the workspace root, run
 
 ```sh
 python mosaico.py project sim --project projects/music_remote --interactive
-python mosaico.py recover
-python mosaico.py iris system-update --project projects/music_remote
 ```
 
-Run `recover` before the first install on a blank or unverified device.
-Use `system-update` for new apps or changed resources/layouts. Use `app-update`
-only for code changes with an identical full partition table and resources.
-
-To add an Iris UART link, run from the generated project directory with ESP-IDF
-activated:
-
-```sh
-idf.py -B build-uart -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.application.defaults;sdkconfig.uart.defaults" build
-```
-
-For USB Serial/JTAG, replace `uart` with `usj` in the build directory and overlay
-filename. These optional overlays retain the default transports. UART uses the
-UART0 console pins at 115200 baud. Separate build directories keep each generated
-`sdkconfig` independent; changing defaults does not override an existing config.
-
-Application components:
-
-- `components/app_config`: device-side shared configuration reads from Vibe Mode.
-- `components/app_hello`: portable UI behavior and private controller state.
-- `components/app_display`: BSP-to-GSP display and optional touch policy.
-- `main`: device startup and dependency composition only.
-- `components/app_hello/host`: desktop adapter and its separate CMake build,
-  reusing the same controller and public header; excluded from the ESP32 build.
-- `components/app_hello/ui/main.json`: authored scene; generated bindings and bundles stay in the build.
-
-`project sim` discovers a unique scene under `components/*/ui/main.json` (or the
-older root `ui/main.json`). With multiple scenes, select one using `--scene PATH`,
-relative to the project. This previews only that scene; omit `--scene` to run the
-PC backend and its compiled application behavior.
-
-Dependency direction is `main -> app_hello -> ESP-GSP`,
-`main -> app_display -> BSP/ESP-GSP`, and
-`main -> app_config -> esp_mosaico_app_recovery`. No application component depends on
-`main` or on its sibling. Public headers live in `include/`; private state stays
-in implementation files. Each component README includes its contract and usage.
-
-Device startup reads the saved `wifi_ssid` and `wifi_password` through
-`app_config_load_wifi()` and the public `mosaico_shared_get()` API. Configure Wi-Fi
-in Vibe Mode; shared values live in `sysmeta/shared` and remain available when
-switching to an application. Startup logs availability only and clears the
-temporary credentials. Missing or invalid configuration leaves the UI running.
-Hello World does not start a Wi-Fi connection; use the loaded snapshot when
-adding a device networking component. An empty saved password means an open
-network; a missing password key means configuration is incomplete.
-
-For API keys, tokens and other shared strings, configure a custom key in
-Vibe Mode > Settings > Shared information and follow the example in
-[`app_config`](components/app_config/README.md). Default to this public read path
-for user-provisioned shared configuration. Keep secrets out of source and logs,
-and preserve NVS on errors. The PC backend does not access device configuration.
-[`AGENTS.md`](AGENTS.md) carries these conventions into generated projects.
-
-When adding behavior, keep `main` as a composition root. Add cohesive `app_*`
-components only for independent responsibilities, declare public/private CMake
-dependencies explicitly, and keep the graph acyclic. Avoid cross-module globals;
-pass handles, context and value snapshots. Keep each public API comment within
-three lines, describing its purpose and key preconditions/results. Put detailed
-ownership, lifecycle, threading and timeout contracts in the component README;
-document units and ranges beside fields.
-Third-party dependencies retain upstream names. Pins and workspace overrides live
-in `main/idf_component.yml` and the root CMake configuration. Apply local patches
-in a dedicated dependency checkout and select it with `override_path`; never edit
-`managed_components/` in place.
-
-Projects created with older templates may need to register their local Iris
-checkout explicitly so ESP-IDF trusts its `idf.py` extension. Before
-`include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/mosaico_idf_project.cmake")`, add:
-
-```cmake
-set(MOSAICO_ESP_IRIS_ROOT "${MOSAICO_UTILS_ROOT}/ESP-Iris")
-list(APPEND EXTRA_COMPONENT_DIRS "${MOSAICO_ESP_IRIS_ROOT}/components/esp_iris")
-```
-
-For a separate Iris checkout, set `MOSAICO_ESP_IRIS_ROOT` to its actual path,
-matching `main/idf_component.yml`. Then run `idf.py reconfigure` in the activated
-ESP-IDF environment and retry `mosaico.py iris system-update` from the workspace.
-
-Git, editor and hook entry files stay at the root; format rules, project policy
-and setup instructions live in `tools/quality/`. See its README to enable hooks.
-The `tools/quality/policy.json` prefix rule checks local application component names.
-Architecture and API semantics also require code review; formatter/static-analysis
-success alone does not establish those contracts.
+See the [quality guide](tools/quality/README.md) for project checks.
