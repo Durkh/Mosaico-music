@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(hello_backend LANGUAGES C)
+project(remote_backend LANGUAGES C)
 
 if(NOT ESP_GSP_COMPONENT_DIR AND DEFINED ENV{ESP_GSP_COMPONENT_DIR})
     set(ESP_GSP_COMPONENT_DIR "$ENV{ESP_GSP_COMPONENT_DIR}")
@@ -20,7 +20,10 @@ if(NOT EXISTS "${ESP_GSP_COMPONENT_DIR}/tools/sim_bridge/CMakeLists.txt")
 endif()
 
 add_subdirectory("${ESP_GSP_COMPONENT_DIR}/tools/sim_bridge" sim_bridge)
-gsp_add_backend(hello_backend
-    SOURCES ../app_hello.c platform_pc.c
-    INCLUDE_DIRECTORIES ../include
+include(../fonts.cmake)
+gsp_add_backend(remote_backend
+    SOURCES ../remote_ui.c ../model.c ../levels.c ../views.c platform_pc.c
+    INCLUDE_DIRECTORIES ../include ${CMAKE_CURRENT_BINARY_DIR}
     SCENES ../ui/main.json)
+target_link_libraries(remote_backend PRIVATE m)
+target_link_libraries(remote_backend_module PRIVATE m)
