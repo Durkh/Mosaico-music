@@ -35,7 +35,7 @@ async def test_sink_loss(monkeypatch):
     monkeypatch.setattr(audio, "_sink", sink)
     monkeypatch.setattr(audio, "_capture", capture)
     monkeypatch.setattr(audio, "_RETRY", 0)
-    async with aclosing(audio.monitor()) as stream:
+    async with aclosing(audio._routes()) as stream:
         assert await anext(stream) == bytes(33)
         assert await anext(stream) == b""
         while len(routes) < 3:
@@ -44,12 +44,34 @@ async def test_sink_loss(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_rate():
+async def test_rate_after_stall():
     reader = asyncio.StreamReader()
-    reader.feed_data(bytes(800 * 8 * 10))
-    reader.feed_eof()
-    start = asyncio.get_running_loop().time()
-    async with aclosing(audio._frames(reader)) as frames:
-        for _ in range(10):
+    hop = bytes(800 * 8)
+    loop = asyncio.get_running_loop()
+    async with aclosing(audio._paced(audio._frames(reader))) as frames:
+        reader.feed_data(hop)
+        assert await anext(frames) == bytes(33)
+        loop.call_later(0.06, reader.feed_data, hop)
+        assert await anext(frames) == bytes(33)
+        previous = loop.time()
+        for _ in range(4):
+            reader.feed_data(hop)
             assert await anext(frames) == bytes(33)
-    assert asyncio.get_running_loop().time() - start >= 9 / 60
+            now = loop.time()
+            assert now - previous >= 1 / 60
+            previous = now
+
+
+@pytest.mark.asyncio
+async def test_slow_consumer_skips_stale_frames():
+    reader = asyncio.StreamReader()
+    async with aclosing(audio._paced(audio._frames(reader))) as frames:
+        reader.feed_data(bytes(800 * 8))
+        assert await anext(frames) == bytes(33)
+        reader.feed_data(bytes(800 * 8 * 4))
+        reader.feed_data(np.ones((800 * 6, 2), np.float32).tobytes())
+        await asyncio.sleep(0.05)
+        assert (await anext(frames))[-2:] == bytes([255, 255])
+        reader.feed_eof()
+        with pytest.raises(EOFError):
+            await anext(frames)
