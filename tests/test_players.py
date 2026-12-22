@@ -1,0 +1,130 @@
+from companion.players import Players
+
+
+def state(status="Playing", **props):
+    return dict(PlaybackStatus=status, CanControl=True, CanGoNext=True, **props)
+
+
+def test_restart():
+    calls = []
+    players = Players(lambda *args: calls.append(args))
+    players.update("app", ":1", state(), 0)
+    old_generation = players.snapshot(0)["generation"]
+    players.update("app", ":2", state(), 1)
+    assert not players.command(old_generation, "next") and calls == []
+    generation = players.snapshot(1)["generation"]
+    assert players.command(generation, "next")
+    assert calls == [(":2", "Next")]
+
+
+def test_selection():
+    players = Players()
+    players.update("a", ":1", state(), 0)
+    players.update("b", ":2", state(), 1)
+    players.update("a", ":1", state(), 2)
+    assert players.snapshot(2)["player"] == "b"
+    players.update("a", ":1", state("Paused"), 3)
+    players.update("a", ":1", state(), 4)
+    assert players.snapshot(4)["player"] == "a"
+    players.update("a", ":1", state("Paused"), 5)
+    assert players.snapshot(5)["player"] == "b"
+    players.update("b", ":2", state("Paused"), 6)
+    assert players.snapshot(6)["player"] == "b"
+    players.remove("b")
+    assert players.snapshot(6)["player"] == "a"
+    players.remove("a")
+    snap = players.snapshot(7)
+    assert snap["player"] == "System audio" and snap["actions"] == []
+
+
+def test_metadata_and_controls():
+    players = Players()
+    players.update("app", ":1", state(CanPlay=True), 0)
+    snap = players.snapshot(0)
+    assert snap["position_ms"] is snap["duration_ms"] is None
+    assert snap["title"] == "app" and snap["album"] == ""
+    assert snap["actions"] == ["next"]
+    assert not players.command(snap["generation"], "previous")
+    metadata = {"xesam:title": "歌"*300, "xesam:artist": ["A", "B"],
+                "xesam:album": "Disc", "mpris:length": 5000000}
+    players.update("app", ":1", state("Paused", CanPlay=True, CanGoPrevious=True,
+                                      Metadata=metadata, Position=1000000), 1)
+    new = players.snapshot(500)
+    assert new["track"] != snap["track"]
+    assert new["title"] == "歌"*300 and new["artist"] == "A, B" and new["album"] == "Disc"
+    assert new["position_ms"] == 1000 and new["duration_ms"] == 5000
+    assert new["actions"] == ["previous", "play_pause", "next"]
+    players.update("app", ":1", {"CanControl": False, "CanPlay": True}, 501)
+    assert players.snapshot(501)["actions"] == []
+
+
+def test_seek():
+    players = Players()
+    players.update("app", ":1", state(Position=1000000), 100)
+    assert players.snapshot(200)["position_ms"] == 1100
+    players.seek(":1", 3000000, 200)
+    assert players.snapshot(300)["position_ms"] == 3100
+
+
+def test_private_bus():
+    import subprocess
+    import sys
+    subprocess.run(["dbus-run-session", "--", sys.executable, "-c",
+                    "import runpy, asyncio; asyncio.run(runpy.run_path('tests/test_players.py')['_exercise']())"],
+                   check=True, timeout=10)
+
+
+async def _exercise():
+    import asyncio
+    import contextlib
+    from dbus_next import Message, Variant
+    from dbus_next.aio import MessageBus
+    from companion import players as module
+
+    module.RESYNC_SECONDS = 0.3
+    endpoint = await MessageBus().connect()
+    players = Players()
+    watch = asyncio.create_task(players.watch())
+    name = module.ROOT + ".test"
+    props = {"Position": Variant("x", 1000000), "CanGoNext": Variant("b", True),
+             "CanControl": Variant("b", True), "PlaybackStatus": Variant("s", "Paused")}
+
+    def handle(msg):
+        if msg.member == "Get":
+            return Message.new_method_return(msg, "v", [Variant("s", "Example")])
+        if msg.member == "GetAll":
+            return Message.new_method_return(msg, "a{sv}", [props])
+        if msg.member == "Next":
+            return Message.new_method_return(msg)
+
+    async def expect(field, value):
+        for _ in range(150):
+            if players.snapshot(0)[field] == value:
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError(players.snapshot(0))
+
+    endpoint.add_message_handler(handle)
+    try:
+        await endpoint.request_name(name)
+        await expect("player", "Example")
+        generation = players.snapshot(0)["generation"]
+        assert await players.dispatch(generation, "next")
+        await endpoint.send(Message.new_signal(module.PATH, module.PLAYER, "Seeked", "x", [2000000]))
+        await expect("position_ms", 2000)
+        props["Position"] = Variant("x", 3000000)
+        await expect("position_ms", 3000)
+        props["CanControl"] = Variant("b", False)
+        await endpoint.send(Message.new_signal(module.PATH, module.PROPERTIES, "PropertiesChanged",
+                                               "sa{sv}as", [module.PLAYER, props, []]))
+        await expect("actions", [])
+        await endpoint.release_name(name)
+        await expect("player", "System audio")
+        await endpoint.request_name(name)
+        await expect("player", "Example")
+        assert players.snapshot(0)["generation"] != generation
+    finally:
+        watch.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watch
+        endpoint.disconnect()
